@@ -96,6 +96,16 @@ function update() {
 }
 function think() {
   say('Computer is thinking…');
+  const [skill, depth, blunder] = $('level').value.split(',');
+  // The engine is still strong at its lowest setting, so easy levels mix in random moves.
+  if (Math.random() < +blunder) {
+    timer = setTimeout(() => {
+      const moves = chess.moves();
+      apply(moves[Math.floor(Math.random() * moves.length)]);
+      update();
+    }, 500);
+    return;
+  }
   if (!engine) {
     try { engine = new Worker('stockfish.js'); }
     catch (e) { return say('The computer opponent needs the site to be served over http, not opened as a file.'); }
@@ -110,7 +120,6 @@ function think() {
     };
     engine.postMessage('uci');
   }
-  const [skill, depth] = $('level').value.split(',');
   busy = true;
   engine.postMessage('setoption name Skill Level value ' + skill);
   engine.postMessage('position fen ' + chess.fen());
@@ -236,5 +245,12 @@ $('import').onchange = async e => {
   } catch (err) { say('That is not a valid backup file.'); }
   e.target.value = '';
 };
+
+// Remember the chosen difficulty.
+try {
+  const saved = localStorage.getItem(KEY + '.level');
+  if ([...$('level').options].some(o => o.value === saved)) $('level').value = saved;
+} catch (e) {}
+$('level').onchange = () => { try { localStorage.setItem(KEY + '.level', $('level').value); } catch (e) {} };
 
 load(); fillList(); $('side').value = current().color; setMode('learn'); reset();
