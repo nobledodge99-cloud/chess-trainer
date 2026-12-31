@@ -2,68 +2,94 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Opening Trainer</title>
 <style>
-body{font-family:system-ui,sans-serif;background:#f4f1e8;color:#22301f;margin:0;padding:12px}
-main{display:flex;flex-wrap:wrap;gap:16px;max-width:980px;margin:auto}
-h1{font-size:1.3rem;max-width:980px;margin:0 auto 10px}
-#board{width:min(94vw,520px);aspect-ratio:1;display:grid;grid-template:repeat(8,1fr)/repeat(8,1fr);user-select:none}
-.sq{display:flex;align-items:center;justify-content:center;font-size:min(9.5vw,52px);line-height:1;cursor:pointer;border:0;border-radius:0;margin:0;padding:0;font-family:"Segoe UI Symbol","DejaVu Sans",serif}
+body{font-family:system-ui,sans-serif;background:#f4f1e8;color:#22301f;margin:0;padding:14px}
+[hidden]{display:none!important}
+.wrap{max-width:1120px;margin:auto}
+h1{font-size:1.5rem;margin:4px 0 14px}h2{font-size:1.05rem;margin:0}
+button,select,input,textarea{font:inherit;padding:7px 10px;margin:3px 3px 3px 0;border:1px solid #9aa58f;border-radius:6px;background:#fff;color:inherit}
+button{cursor:pointer}button.on{background:#3f5d36;color:#fff}
+.dojo{display:block;background:#2f3f2a;color:#fff;border-radius:14px;padding:18px 20px;margin-bottom:16px;text-decoration:none}
+.dojo p{margin:6px 0 0;opacity:.85}
+#cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:16px}
+.card{display:flex;flex-direction:column;gap:9px;background:#fff;border:1px solid #d8d5c6;border-radius:14px;padding:14px;color:inherit;text-decoration:none}
+.card:hover,.card:focus-visible{border-color:#3f5d36;box-shadow:0 4px 14px #0002}
+.card p{margin:0;font-size:.9rem;min-height:2.6em;flex:1}
+.mini,#board{aspect-ratio:1;display:grid;grid-template:repeat(8,1fr)/repeat(8,1fr);user-select:none}
+.mini{width:100%;container-type:inline-size;border-radius:6px;overflow:hidden}
+.mini .sq{font-size:9.5cqw}
+.bar{height:8px;background:#e4e1d4;border-radius:99px;overflow:hidden}.bar i{display:block;height:100%;background:#16a34a}
+small{color:#556150}.go{font-weight:700;color:#3f5d36}
+.sq{display:flex;align-items:center;justify-content:center;line-height:1;border:0;border-radius:0;margin:0;padding:0;font-family:"Segoe UI Symbol","DejaVu Sans",serif;position:relative}
+#play{max-width:1200px;margin:auto}
+.split{display:grid;grid-template-columns:auto minmax(280px,420px);gap:20px;justify-content:center;align-items:start}
+#board{--size:min(calc(100vw - 370px),calc(100vh - 80px),760px);width:var(--size)}
+#board .sq{font-size:calc(var(--size) / 10);cursor:pointer}
+@media (max-width:760px){.split{grid-template-columns:1fr}#board{--size:calc(100vw - 28px)}}
+aside{background:#fff;border:1px solid #d8d5c6;border-radius:14px;padding:16px}
 .l{background:#ebecd0}.d{background:#739552}.last{box-shadow:inset 0 0 0 99px #f6f66988}
 .sel{box-shadow:inset 0 0 0 4px #1d4ed8}.to{background-image:radial-gradient(#1d4ed899 24%,transparent 26%)}
-.take{box-shadow:inset 0 0 0 5px #1d4ed899}
+.take{box-shadow:inset 0 0 0 5px #1d4ed899}.hint{box-shadow:inset 0 0 0 5px #d97706}
+.w{color:#fff;text-shadow:0 0 2px #000,0 0 2px #000,0 0 2px #000}.b{color:#111}
 .rank,.file{position:absolute;font:700 min(2.6vw,13px)/1 system-ui;text-shadow:none;pointer-events:none}
 .rank{top:2px;left:3px}.file{bottom:2px;right:3px}
 .l .rank,.l .file{color:#4f6b35}.d .rank,.d .file{color:#fff}
-.sq{position:relative}.ok::after,.bad::after{position:absolute;top:2px;right:2px;width:40%;aspect-ratio:1;border-radius:50%;display:flex;align-items:center;justify-content:center;font:bold min(3.2vw,18px)/1 system-ui;color:#fff;text-shadow:none}
+.ok::after,.bad::after{position:absolute;top:2px;right:2px;width:40%;aspect-ratio:1;border-radius:50%;display:flex;align-items:center;justify-content:center;font:bold min(3.2vw,18px)/1 system-ui;color:#fff;text-shadow:none}
 .ok::after{content:"✓";background:#16a34a}.bad::after{content:"✗";background:#dc2626}
-.hint{box-shadow:inset 0 0 0 5px #d97706}
-.w{color:#fff;text-shadow:0 0 2px #000,0 0 2px #000,0 0 2px #000}.b{color:#111}
-aside{flex:1;min-width:280px}
-button,select,input,textarea{font:inherit;padding:7px 10px;margin:3px 3px 3px 0;border:1px solid #9aa58f;border-radius:6px;background:#fff;color:inherit}
-button{cursor:pointer}button.on{background:#3f5d36;color:#fff}
-textarea{width:100%;box-sizing:border-box;height:110px;font-family:monospace;font-size:.85rem}
-#msg{background:#fff;border-radius:8px;padding:10px;min-height:48px;margin:8px 0;white-space:pre-wrap}
+h2 #badge{background:#3f5d36;color:#fff;border-radius:6px;padding:2px 9px;margin-right:4px}
+#badge:empty{display:none}
+aside h2{margin:12px 0 8px}
+#msg{background:#f4f1e8;border-radius:8px;padding:12px;min-height:96px;margin:10px 0;white-space:pre-wrap;font-size:1.05rem}
 #moves{font-size:.9rem;line-height:1.6}
-details{margin-top:12px}
+label{display:block}
+textarea{width:100%;box-sizing:border-box;height:110px;font-family:monospace;font-size:.85rem}
+details{margin-top:18px}
 </style></head><body>
-<h1>♞ Opening Trainer</h1>
-<main>
-<div id="board"></div>
-<aside>
-  <select id="opening" aria-label="Opening"></select>
-  <div>
-    <button data-mode="learn">Learn</button>
-    <button data-mode="drill">Drill</button>
-    <button data-mode="play">Play computer</button>
-  </div>
-  <div id="msg" aria-live="polite"></div>
-  <div id="controls">
-    <button id="restart">Restart</button>
-    <button id="back">◀ Back</button>
-    <button id="next">Show move</button>
-    <button id="hint">Hint</button>
-    <button id="flip">Flip board</button>
-  </div>
-  <div>
-    <label>Computer <select id="level">
-      <option value="0,1,0.75">Total beginner</option><option value="0,1,0.45" selected>Beginner</option>
-      <option value="0,1,0.2">Casual</option><option value="0,1,0">Intermediate</option>
-      <option value="5,4,0">Strong</option><option value="12,9,0">Very strong</option>
-      <option value="20,15,0">Maximum</option></select></label>
-    <label>vs. computer, play <select id="side"><option value="w">White</option><option value="b">Black</option></select></label>
-    <label>Promote to <select id="promo"><option value="q">Queen</option><option value="r">Rook</option><option value="b">Bishop</option><option value="n">Knight</option></select></label>
-  </div>
-  <p id="moves"></p>
+
+<div id="home" class="wrap" hidden>
+  <h1>♞ Opening Trainer</h1>
+  <a class="dojo" href="#/dojo"><h2>🥋 The Dojo →</h2><p>Play the computer. Just play, or pick an opening and it will play into your lines.</p></a>
+  <div id="cards"></div>
   <details><summary><b>Add or manage openings</b></summary>
-    <input id="name" placeholder="Opening name">
+    <p><input id="name" placeholder="Opening name" aria-label="Opening name">
+    <input id="desc" placeholder="Short description (optional)" aria-label="Short description"></p>
     <label>I play <select id="color"><option value="w">White</option><option value="b">Black</option></select></label>
-    <textarea id="pgn" placeholder="Paste PGN here, e.g. 1. e4 e5 2. Nf3 (2. f4) Nc6"></textarea>
+    <textarea id="pgn" aria-label="PGN" placeholder="Paste PGN here, e.g. 1. e4 e5 2. Nf3 (2. f4) Nc6"></textarea>
     <input type="file" id="file" accept=".pgn,.txt">
-    <div><button id="add">Save opening</button><button id="del">Delete selected</button></div>
-    <div><button id="export">Download backup</button><label>Restore backup <input type="file" id="import" accept=".json"></label></div>
+    <button id="add">Save opening</button>
+    <p id="formmsg" aria-live="polite"></p>
+    <p><select id="delname" aria-label="Opening to delete"></select><button id="del">Delete</button></p>
+    <p><button id="export">Download backup</button></p><label>Restore backup <input type="file" id="import" accept=".json"></label>
   </details>
-</aside>
-</main>
+</div>
+
+<div id="play" hidden>
+  <div class="split">
+    <div id="board"></div>
+    <aside>
+      <a href="#/">← All openings</a>
+      <h2><span id="badge"></span> <span id="title"></span></h2>
+      <div id="tabs">
+        <button data-mode="learn">Learn</button><button data-mode="drill">Drill</button><button data-mode="play">Play computer</button>
+      </div>
+      <label id="pickrow">Practice <select id="pick"></select></label>
+      <div id="msg" aria-live="polite"></div>
+      <div>
+        <button id="restart">Restart</button><button id="back">◀ Back</button><button id="next">Show move</button><button id="hint">Hint</button><button id="flip">Flip board</button>
+      </div>
+      <label id="levelrow">Computer <select id="level">
+        <option value="0,1,0.75">Total beginner</option><option value="0,1,0.45" selected>Beginner</option>
+        <option value="0,1,0.2">Casual</option><option value="0,1,0">Intermediate</option>
+        <option value="5,4,0">Strong</option><option value="12,9,0">Very strong</option>
+        <option value="20,15,0">Maximum</option></select></label>
+      <label id="siderow">I play <select id="side"><option value="w">White</option><option value="b">Black</option></select></label>
+      <label>Promote to <select id="promo"><option value="q">Queen</option><option value="r">Rook</option><option value="b">Bishop</option><option value="n">Knight</option></select></label>
+      <p id="moves"></p>
+    </aside>
+  </div>
+</div>
+
 <script src="chess.js"></script>
 <script src="pgn.js"></script>
-<script src="app.js?v=5"></script>
+<script src="starters.js?v=6"></script>
+<script src="app.js?v=6"></script>
 </body></html>

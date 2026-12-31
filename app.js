@@ -1,107 +1,209 @@
 const $ = id => document.getElementById(id);
-const STARTERS = [
-  { name: 'Italian Game (White)', color: 'w', pgn: '1. e4 e5 2. Nf3 {Develops and attacks e5.} Nc6 3. Bc4 {Aims at f7.} Bc5 (3... Nf6 4. d3 {The quiet, solid setup.} Bc5 5. c3) 4. c3 {Prepares d4.} Nf6 5. d3 d6 6. O-O O-O' },
-  { name: "Queen's Gambit (White)", color: 'w', pgn: '1. d4 d5 2. c4 {Offers a wing pawn for central control.} e6 (2... dxc4 3. e3 b5 4. a4 c6 5. axb5 cxb5 6. Qf3 {Wins material.}) (2... c6 3. Nf3 Nf6 4. Nc3) 3. Nc3 Nf6 4. Bg5 Be7 5. e3 O-O 6. Nf3' },
-  { name: "King's Gambit (White)", color: 'w', pgn: '1. e4 e5 2. f4 {Gives a pawn to open the f-file.} exf4 (2... Bc5 3. Nf3 {Stops ...Qh4+.} d6) 3. Nf3 g5 4. h4 g4 5. Ne5' },
-  { name: 'Sicilian Najdorf (Black)', color: 'b', pgn: '1. e4 c5 2. Nf3 d6 3. d4 cxd4 4. Nxd4 Nf6 5. Nc3 a6 {The Najdorf move, controlling b5.} 6. Be3 (6. Bg5 e6 7. f4 Be7) e5 7. Nb3 Be6' },
-  { name: 'Stafford Gambit (Black)', color: 'b', pgn: '1. e4 e5 2. Nf3 Nf6 3. Nxe5 Nc6 {The gambit: a pawn for fast development. Objectively dubious, but full of traps.} 4. Nxc6 dxc6 5. d3 (5. Nc3 Bc5 6. Bc4 Ng4 7. O-O Qh4 8. h3 h5) Bc5 6. Bg5 (6. Be2 h5 7. c3 Ng4) Nxe4 {The trap.} 7. Bxd8 (7. dxe4 Bxf2+ 8. Kxf2 Qxd1 {Black wins the queen.}) Bxf2+ 8. Ke2 Bg4#' },
-  { name: "Scholar's Mate (White)", color: 'w', pgn: '1. e4 e5 2. Bc4 Nc6 (2... Bc5 3. Qh5 Qe7 4. Nf3) 3. Qh5 {Threatens Qxf7 mate.} Nf6 (3... g6 4. Qf3 {Threatens f7 again.} Nf6 5. Ne2) 4. Qxf7# {Only works if Black misses the threat.}' },
-  { name: 'Traxler Counterattack (Black)', color: 'b', pgn: '1. e4 e5 2. Nf3 Nc6 3. Bc4 Nf6 4. Ng5 Bc5 {The Traxler: ignore the threat on f7 and counterattack f2.} 5. Nxf7 (5. Bxf7+ Ke7 6. Bb3 Rf8) Bxf2+ 6. Kxf2 (6. Kf1 Qe7 7. Nxh8 d5 8. exd5 Nd4) Nxe4+ 7. Kg1 (7. Ke3 Qh4) Qh4 8. g3 Nxg3 9. hxg3 Qxg3+ 10. Kf1 Rf8' },
-  { name: 'Caro-Kann Defense (Black)', color: 'b', pgn: '1. e4 c6 {Supports ...d5 without blocking the light-squared bishop.} 2. d4 d5 3. Nc3 (3. e5 Bf5 4. Nf3 e6 5. Be2 c5) (3. exd5 cxd5 4. Bd3 Nc6 5. c3 Nf6) dxe4 4. Nxe4 Bf5 5. Ng3 Bg6 6. h4 h6' }
-];
 const KEY = 'openingTrainer.v1';
 const GLYPH = { p: '♟', n: '♞', b: '♝', r: '♜', q: '♛', k: '♚' };
-let openings, tree, mode = 'learn', chess = new Chess(), node, path = [], sel = null, flipped = false;
-let misses = 0, hint = null, last = null, timer = null, engine = null, busy = false, stale = 0;
-let mark = null, wrong = null;
 const seen = new Map(); // how often each reply was played, so side lines get a turn
 
-function load() {
-  try { openings = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
-  if (!Array.isArray(openings) || !openings.length) openings = STARTERS.map(o => ({ ...o }));
-}
-function save() {
-  try { localStorage.setItem(KEY, JSON.stringify(openings)); }
-  catch (e) { say('This browser would not save. Use Download backup.'); }
-}
+let openings, progress = {};
+let view = 'home', mode = 'learn', opening = null, tree = null, chess = new Chess();
+let trail = [null]; // book position after each ply; null once the game has left the book
+let sel = null, hint = null, last = null, mark = null, wrong = null, misses = 0, clean = true;
+let flipped = false, timer = null, engine = null, busy = false, stale = 0, note = '';
+
+const node = () => trail[trail.length - 1];
 const say = t => $('msg').textContent = t;
-const current = () => openings[$('opening').value];
-const mySide = () => mode === 'play' ? $('side').value : current().color;
+const inPlay = () => view === 'dojo' || mode === 'play';
+const mySide = () => inPlay() ? $('side').value : opening.color;
 const myTurn = () => chess.turn() === mySide();
 
-function fillList(i = 0) {
-  $('opening').replaceChildren(...openings.map((o, n) => new Option(o.name, n)));
-  $('opening').value = i;
+/* ---------- storage ---------- */
+function read(key) { try { return JSON.parse(localStorage.getItem(key)); } catch (e) { return null; } }
+function write(key, value) {
+  try { localStorage.setItem(key, JSON.stringify(value)); return true; }
+  catch (e) { return false; }
 }
+function load() {
+  openings = read(KEY);
+  if (!Array.isArray(openings) || !openings.length) openings = STARTERS.map(o => ({ ...o }));
+  openings = openings.map(o => {
+    const built = STARTERS.find(x => x.name === o.name);
+    if (!built || (o.pgn !== built.pgn && o.pgn !== OLD_PGN[o.name])) return o;
+    return { ...built };
+  });
+  progress = read(KEY + '.progress') || {};
+}
+const save = () => write(KEY, openings);
+
+/* ---------- progress: 1 = line finished, 2 = finished from memory with no mistakes ---------- */
+function lines(root) {
+  const out = [];
+  (function walk(n, path) {
+    if (!n.children.length) out.push(path.join(' '));
+    n.children.forEach(c => walk(c, [...path, c.san]));
+  })(root, []);
+  return out;
+}
+function learned(o, root) {
+  const all = lines(root), got = progress[o.name] || {};
+  const points = all.reduce((sum, l) => sum + (got[l] || 0), 0);
+  return { percent: Math.round(100 * points / (2 * all.length)), total: all.length, done: all.filter(l => got[l] === 2).length };
+}
+function record() {
+  const key = chess.history().join(' ');
+  const got = progress[opening.name] || (progress[opening.name] = {});
+  got[key] = Math.max(got[key] || 0, mode === 'drill' && clean ? 2 : 1);
+  write(KEY + '.progress', progress);
+}
+
+/* ---------- boards ---------- */
+function squares(position, flip, make) {
+  const files = 'abcdefgh'.split(''), ranks = [8, 7, 6, 5, 4, 3, 2, 1];
+  if (flip) { files.reverse(); ranks.reverse(); }
+  const cells = [];
+  for (const r of ranks) for (const f of files) {
+    const s = f + r, p = position.get(s), el = make();
+    el.className = 'sq ' + (position.square_color(s) === 'light' ? 'l' : 'd');
+    if (p) { el.textContent = GLYPH[p.type] + '\uFE0E'; el.classList.add(p.color); }
+    cells.push({ el, s, p, f, r, files, ranks });
+  }
+  return cells;
+}
+function draw() {
+  const targets = sel ? chess.moves({ square: sel, verbose: true }).map(m => m.to) : [];
+  $('board').replaceChildren(...squares(chess, flipped, () => document.createElement('button')).map(({ el, s, p, f, r, files, ranks }) => {
+    if (last && (s === last.from || s === last.to)) el.classList.add('last');
+    if (s === sel) el.classList.add('sel');
+    if (targets.includes(s)) el.classList.add(p ? 'take' : 'to');
+    if (hint && (s === hint.from || s === hint.to)) el.classList.add('hint');
+    if (mark && s === mark.square) el.classList.add(mark.ok ? 'ok' : 'bad');
+    for (const [show, type, text] of [[f === files[0], 'rank', r], [r === ranks[7], 'file', f]]) {
+      if (!show) continue;
+      const tag = document.createElement('span');
+      tag.className = type; tag.textContent = text; tag.setAttribute('aria-hidden', 'true');
+      el.append(tag);
+    }
+    el.dataset.square = s;
+    el.setAttribute('aria-label', s + (p ? ' ' + p.color + p.type : ''));
+    el.onclick = () => click(s);
+    return el;
+  }));
+}
+
+/* ---------- home page ---------- */
+function elem(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+function card(o) {
+  const root = parsePGN(o.pgn), stats = learned(o, root);
+  const a = elem('a', 'card');
+  a.href = '#/open/' + encodeURIComponent(o.name);
+  const position = new Chess(root.fen);
+  let n = root;
+  for (let i = 0; i < (o.thumb || 4) && n.children.length; i++) { n = n.children[0]; position.move(n.san); }
+  const mini = elem('div', 'mini');
+  mini.setAttribute('aria-hidden', 'true');
+  mini.append(...squares(position, o.color === 'b', () => document.createElement('span')).map(c => c.el));
+  const bar = elem('div', 'bar'), fill = elem('i');
+  fill.style.width = stats.percent + '%';
+  bar.append(fill);
+  a.append(elem('h2', '', o.name), elem('p', '', o.desc || 'Your ' + (o.color === 'w' ? 'White' : 'Black') + ' opening.'), mini, bar,
+    elem('small', '', stats.percent + '% learned · ' + stats.done + ' of ' + stats.total + ' lines mastered'),
+    elem('span', 'go', (stats.percent ? 'Keep learning' : 'Start learning') + ' →'));
+  return a;
+}
+function drawHome() {
+  $('cards').replaceChildren(...openings.map(card));
+  $('delname').replaceChildren(...openings.map(o => new Option(o.name, o.name)));
+}
+
+/* ---------- study and dojo ---------- */
 function stopThinking() {
   clearTimeout(timer);
   if (wrong) { chess.undo(); last = wrong.last; wrong = mark = null; }
   if (busy && engine) { stale++; engine.postMessage('stop'); }
   busy = false;
 }
-function reset() {
+function start() {
   stopThinking();
-  tree = parsePGN(current().pgn);
-  node = tree; path = []; chess = new Chess(tree.fen);
-  sel = hint = last = mark = null; misses = 0;
+  tree = opening ? parsePGN(opening.pgn) : null;
+  chess = tree ? new Chess(tree.fen) : new Chess();
+  trail = [tree];
+  sel = hint = last = mark = null; misses = 0; clean = true; note = '';
   flipped = mySide() === 'b';
   update();
 }
-function setMode(m) {
-  mode = m;
-  document.querySelectorAll('[data-mode]').forEach(b => b.classList.toggle('on', b.dataset.mode === m));
+function follow(san, child) {
+  const done = chess.move(san);
+  if (!done) return false;
+  trail.push(child === undefined ? (node() && node().children.find(c => c.san === done.san)) || null : child);
+  last = done; sel = hint = null; misses = 0;
+  return true;
 }
-function apply(m) {
-  const done = chess.move(m);
-  if (!done) return null;
-  last = done; sel = hint = null;
-  return done;
+function leastSeen(children) {
+  // Weighted by how many lines sit under each reply, so every line comes up equally often.
+  const count = c => (seen.get(c.fen) || 0) / lines(c).length;
+  const pick = children.reduce((best, c) => count(c) < count(best) ? c : best);
+  seen.set(pick.fen, (seen.get(pick.fen) || 0) + 1);
+  return pick;
 }
-function follow(child) {
-  path.push(node); node = child; misses = 0;
-  apply(child.san);
-}
+const names = n => n.children.map(c => c.san).join(' or ');
+
 function update() {
   draw();
-  const h = chess.history();
-  const start = +tree.fen.split(' ')[5], blackFirst = tree.fen.split(' ')[1] === 'b' ? 1 : 0;
-  $('moves').textContent = h.map((s, i) => {
-    const ply = i + blackFirst;
-    return (ply % 2 === 0 ? (start + ply / 2) + '. ' : '') + s;
+  $('badge').textContent = view === 'dojo' ? '' : { learn: 'Learn', drill: 'Drill', play: 'Play' }[mode];
+  const fen = (tree ? tree.fen : new Chess().fen()).split(' ');
+  const offset = fen[1] === 'b' ? 1 : 0;
+  $('moves').textContent = chess.history().map((s, i) => {
+    const ply = i + offset;
+    return (ply % 2 === 0 ? (+fen[5] + ply / 2) + '. ' : '') + s;
   }).join(' ');
-  $('next').hidden = mode !== 'learn';
-  $('hint').hidden = mode === 'play';
-  if (mode !== 'play') {
-    if (!node.children.length) {
-      return say((node.comment ? node.comment + '\n' : '') + 'Line complete. Restart to go again (side lines take turns), or choose Play computer to continue from here.');
+  $('next').hidden = inPlay() || mode !== 'learn';
+  $('hint').hidden = inPlay();
+  const n = node();
+  if (!inPlay()) {
+    if (!n.children.length) {
+      record();
+      const stats = learned(opening, tree);
+      return say((n.comment ? n.comment + '\n' : '') + 'Line complete! ' + stats.percent + '% learned (' + stats.done + ' of ' + stats.total +
+        ' lines mastered).\nPress Restart for the next line' + (mode === 'learn' ? ', or switch to Drill to master it.' : '.'));
     }
     if (!myTurn()) {
       say(mark ? '✓ Correct.' : '');
       timer = setTimeout(() => {
-        const count = c => seen.get(c.fen) || 0;
-        const reply = node.children.reduce((best, c) => count(c) < count(best) ? c : best);
-        seen.set(reply.fen, count(reply) + 1);
-        follow(reply);
+        const reply = leastSeen(n.children);
+        follow(reply.san, reply);
         if (mark && mark.square === reply.to) mark = null;
         update();
       }, 900);
     } else {
-      const ask = mode === 'learn' ? 'Your move: play ' + node.children.map(c => c.san).join(' or ') + '.' : 'Your move.';
-      say((node.comment ? node.comment + '\n' : '') + ask);
+      say((n.comment ? n.comment + '\n' : '') + (mode === 'learn' ? 'Your move: play ' + names(n) + '.' : 'Your move.'));
     }
-  } else {
-    if (chess.game_over()) return say(chess.in_checkmate() ? 'Checkmate.' : 'Draw.');
-    if (myTurn()) say('Your move.'); else think();
+    return;
   }
+  if (chess.game_over()) return say(chess.in_checkmate() ? (myTurn() ? 'Checkmate. The computer wins.' : 'Checkmate. You win!') : 'Draw.');
+  if (myTurn()) return say((note ? note + '\n' : '') + 'Your move.');
+  if (view === 'dojo' && n && n.children.length) {
+    say('Computer is playing from the opening…');
+    timer = setTimeout(() => {
+      const reply = leastSeen(n.children);
+      follow(reply.san, reply);
+      note = node().children.length ? 'Still in the ' + opening.name + ' lines.' : 'End of the prepared line. The computer is on its own now.';
+      update();
+    }, 700);
+    return;
+  }
+  think();
 }
 function think() {
-  say('Computer is thinking…');
+  say((note ? note + '\n' : '') + 'Computer is thinking…');
   const [skill, depth, blunder] = $('level').value.split(',');
   // The engine is still strong at its lowest setting, so easy levels mix in random moves.
   if (Math.random() < +blunder) {
     timer = setTimeout(() => {
       const moves = chess.moves();
-      apply(moves[Math.floor(Math.random() * moves.length)]);
+      follow(moves[Math.floor(Math.random() * moves.length)]);
       update();
     }, 500);
     return;
@@ -116,7 +218,7 @@ function think() {
       if (stale) { stale--; return; }
       busy = false;
       const u = line.split(' ')[1];
-      if (apply({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] })) update();
+      if (follow({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] })) update();
     };
     engine.postMessage('uci');
   }
@@ -133,85 +235,109 @@ function click(square) {
   const legal = chess.moves({ square: sel, verbose: true }).filter(m => m.to === square);
   if (!legal.length) { sel = null; return draw(); }
   const pick = legal.find(m => !m.promotion || m.promotion === $('promo').value);
-  if (mode === 'play') { apply(pick.san); return update(); }
-  const child = node.children.find(c => c.san === pick.san);
+  const n = node(), child = n && n.children.find(c => c.san === pick.san);
+  if (inPlay()) {
+    if (view === 'dojo' && n && n.children.length) note = child ? '' : 'You left the prepared lines, so the computer is on its own now.';
+    else if (n) note = '';
+    follow(pick.san);
+    return update();
+  }
   if (child) {
-    follow(child);
+    follow(child.san, child);
     mark = { square: child.to, ok: true };
     return update();
   }
   // Show the wrong move with a red X, then take it back.
-  misses++;
+  sel = null; misses++; clean = false;
   wrong = { last };
-  apply(pick.san);
+  last = chess.move(pick.san);
   mark = { square: pick.to, ok: false };
+  if (misses >= 2) hint = n.children[0];
   draw();
-  if (misses >= 2) hint = node.children[0];
-  say('✗ ' + pick.san + ' is not the move.' + (misses >= 2 ? ' Play ' + node.children.map(c => c.san).join(' or ') + '.' : ' Try again.'));
+  say('✗ ' + pick.san + ' is not the move.' + (misses >= 2 ? ' Play ' + names(n) + '.' : ' Try again.'));
   timer = setTimeout(() => {
     chess.undo(); last = wrong.last; wrong = mark = null;
     draw();
   }, 900);
 }
-function draw() {
-  const files = 'abcdefgh'.split(''), ranks = [8, 7, 6, 5, 4, 3, 2, 1];
-  if (flipped) { files.reverse(); ranks.reverse(); }
-  const targets = sel ? chess.moves({ square: sel, verbose: true }).map(m => m.to) : [];
-  const cells = [];
-  for (const r of ranks) for (const f of files) {
-    const s = f + r, p = chess.get(s), el = document.createElement('button');
-    el.className = 'sq ' + (chess.square_color(s) === 'light' ? 'l' : 'd');
-    if (last && (s === last.from || s === last.to)) el.classList.add('last');
-    if (s === sel) el.classList.add('sel');
-    if (targets.includes(s)) el.classList.add(p ? 'take' : 'to');
-    if (hint && (s === hint.from || s === hint.to)) el.classList.add('hint');
-    if (mark && s === mark.square) el.classList.add(mark.ok ? 'ok' : 'bad');
-    if (p) { el.textContent = GLYPH[p.type] + '\uFE0E'; el.classList.add(p.color); }
-    // Coordinates: numbers down the left edge, letters along the bottom edge.
-    for (const [show, type, text] of [[f === files[0], 'rank', r], [r === ranks[7], 'file', f]]) {
-      if (!show) continue;
-      const tag = document.createElement('span');
-      tag.className = type; tag.textContent = text; tag.setAttribute('aria-hidden', 'true');
-      el.append(tag);
-    }
-    el.dataset.square = s;
-    el.setAttribute('aria-label', s + (p ? ' ' + p.color + p.type : ''));
-    el.onclick = () => click(s);
-    cells.push(el);
-  }
-  $('board').replaceChildren(...cells);
-}
 function back() {
   stopThinking();
-  // In drill and play, also take back the reply so it is your turn again.
   do {
     if (!chess.undo()) break;
-    if (path.length > chess.history().length) node = path.pop();
+    trail.pop();
   } while (!myTurn());
-  sel = hint = last = mark = null; misses = 0;
+  sel = hint = last = mark = null; misses = 0; note = '';
   update();
+}
+
+/* ---------- navigation ---------- */
+function setMode(m) {
+  mode = m;
+  document.querySelectorAll('[data-mode]').forEach(b => b.classList.toggle('on', b.dataset.mode === m));
+}
+function route() {
+  stopThinking();
+  const [, page, arg] = location.hash.split('/');
+  let name = '';
+  try { name = decodeURIComponent(arg || ''); } catch (e) {}
+  const found = openings.find(o => o.name === name);
+  view = page === 'dojo' ? 'dojo' : page === 'open' && found ? 'study' : 'home';
+  $('home').hidden = view !== 'home';
+  $('play').hidden = view === 'home';
+  window.scrollTo(0, 0);
+  if (view === 'home') return drawHome();
+  const dojo = view === 'dojo';
+  $('tabs').hidden = dojo;
+  $('pickrow').hidden = !dojo;
+  if (dojo) {
+    opening = null;
+    $('pick').replaceChildren(new Option('Just play (no opening)', ''), ...openings.map(o => new Option(o.name, o.name)));
+    $('title').textContent = 'The Dojo';
+    $('side').value = 'w';
+  } else {
+    opening = found;
+    $('title').textContent = opening.name;
+    $('side').value = opening.color;
+    setMode('learn');
+  }
+  $('siderow').hidden = !dojo;
+  $('levelrow').hidden = !dojo;
+  start();
 }
 
 document.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => {
   stopThinking();
-  const m = b.dataset.mode;
-  setMode(m);
+  setMode(b.dataset.mode);
+  $('siderow').hidden = $('levelrow').hidden = mode !== 'play';
   // Play continues from the position on the board; learn and drill restart the line.
-  if (m === 'play') { sel = hint = mark = null; flipped = mySide() === 'b'; update(); } else reset();
+  if (mode === 'play') { sel = hint = mark = null; note = ''; flipped = mySide() === 'b'; update(); }
+  else { $('side').value = opening.color; start(); }
 });
-$('opening').onchange = () => { $('side').value = current().color; reset(); };
+$('pick').onchange = () => {
+  opening = openings.find(o => o.name === $('pick').value) || null;
+  $('side').value = opening ? opening.color : 'w';
+  start();
+};
 $('side').onchange = () => {
-  if (mode !== 'play') setMode('play');
   stopThinking();
   sel = hint = mark = null;
   flipped = mySide() === 'b';
   update();
 };
-$('restart').onclick = reset;
+$('restart').onclick = start;
 $('back').onclick = back;
-$('next').onclick = () => { if (!wrong && myTurn() && node.children[0]) { follow(node.children[0]); mark = null; update(); } };
-$('hint').onclick = () => { if (!wrong && myTurn() && node.children[0]) { hint = node.children[0]; draw(); } };
+$('next').onclick = () => {
+  const n = node();
+  if (!wrong && myTurn() && n && n.children[0]) { clean = false; follow(n.children[0].san, n.children[0]); mark = null; update(); }
+};
+$('hint').onclick = () => {
+  const n = node();
+  if (!wrong && myTurn() && n && n.children[0]) { clean = false; hint = n.children[0]; draw(); }
+};
 $('flip').onclick = () => { flipped = !flipped; draw(); };
+
+/* ---------- adding and managing openings ---------- */
+const formMsg = t => $('formmsg').textContent = t;
 $('file').onchange = async e => {
   const f = e.target.files[0];
   if (!f) return;
@@ -220,29 +346,35 @@ $('file').onchange = async e => {
 };
 $('add').onclick = () => {
   const name = $('name').value.trim(), pgn = $('pgn').value.trim();
-  if (!name || !pgn) return say('Add a name and some PGN moves first.');
-  try { parsePGN(pgn); } catch (e) { return say(e.message); }
-  openings.push({ name, color: $('color').value, pgn });
-  fillList(openings.length - 1); reset(); save();
-  $('name').value = $('pgn').value = $('file').value = '';
-  $('side').value = current().color;
+  if (!name || !pgn) return formMsg('Add a name and some PGN moves first.');
+  if (openings.some(o => o.name === name)) return formMsg('You already have an opening with that name.');
+  try { parsePGN(pgn); } catch (e) { return formMsg(e.message); }
+  openings.push({ name, color: $('color').value, desc: $('desc').value.trim(), pgn });
+  formMsg(save() ? 'Saved.' : 'This browser would not save. Use Download backup.');
+  $('name').value = $('desc').value = $('pgn').value = $('file').value = '';
+  drawHome();
 };
 $('del').onclick = () => {
-  if (openings.length < 2 || !confirm('Delete "' + current().name + '"?')) return;
-  openings.splice($('opening').value, 1); save(); fillList(); $('side').value = current().color; reset();
+  const name = $('delname').value;
+  if (openings.length < 2 || !confirm('Delete "' + name + '"?')) return;
+  openings = openings.filter(o => o.name !== name);
+  delete progress[name];
+  save(); write(KEY + '.progress', progress); drawHome();
 };
 $('export').onclick = () => {
   const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([JSON.stringify(openings, null, 1)], { type: 'application/json' }));
+  a.href = URL.createObjectURL(new Blob([JSON.stringify({ openings, progress }, null, 1)], { type: 'application/json' }));
   a.download = 'openings-backup.json'; a.click();
 };
 $('import').onchange = async e => {
   try {
     const data = JSON.parse(await e.target.files[0].text());
-    data.forEach(o => { if (!o.name || !['w', 'b'].includes(o.color)) throw 0; parsePGN(o.pgn); });
-    if (!data.length) throw 0;
-    openings = data; save(); fillList(); $('side').value = current().color; reset();
-  } catch (err) { say('That is not a valid backup file.'); }
+    const list = Array.isArray(data) ? data : data.openings; // older backups were a plain list
+    if (!list.length) throw 0;
+    list.forEach(o => { if (!o.name || !['w', 'b'].includes(o.color)) throw 0; parsePGN(o.pgn); });
+    openings = list; progress = data.progress || {};
+    save(); write(KEY + '.progress', progress); drawHome(); formMsg('Backup restored.');
+  } catch (err) { formMsg('That is not a valid backup file.'); }
   e.target.value = '';
 };
 
@@ -253,4 +385,6 @@ try {
 } catch (e) {}
 $('level').onchange = () => { try { localStorage.setItem(KEY + '.level', $('level').value); } catch (e) {} };
 
-load(); fillList(); $('side').value = current().color; setMode('learn'); reset();
+load();
+window.onhashchange = route;
+route();
