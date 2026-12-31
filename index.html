@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Opening Trainer</title>
+<style>
+body{font-family:system-ui,sans-serif;background:#f4f1e8;color:#22301f;margin:0;padding:12px}
+main{display:flex;flex-wrap:wrap;gap:16px;max-width:980px;margin:auto}
+h1{font-size:1.3rem;max-width:980px;margin:0 auto 10px}
+#board{width:min(94vw,520px);aspect-ratio:1;display:grid;grid-template:repeat(8,1fr)/repeat(8,1fr);user-select:none}
+.sq{display:flex;align-items:center;justify-content:center;font-size:min(9.5vw,52px);line-height:1;cursor:pointer;border:0;border-radius:0;margin:0;padding:0;font-family:"Segoe UI Symbol","DejaVu Sans",serif}
+.l{background:#ebecd0}.d{background:#739552}.last{box-shadow:inset 0 0 0 99px #f6f66988}
+.sel{box-shadow:inset 0 0 0 4px #1d4ed8}.to{background-image:radial-gradient(#0004 20%,transparent 22%)}
+.hint{box-shadow:inset 0 0 0 5px #d97706}
+.w{color:#fff;text-shadow:0 0 2px #000,0 0 2px #000,0 0 2px #000}.b{color:#111}
+aside{flex:1;min-width:280px}
+button,select,input,textarea{font:inherit;padding:7px 10px;margin:3px 3px 3px 0;border:1px solid #9aa58f;border-radius:6px;background:#fff;color:inherit}
+button{cursor:pointer}button.on{background:#3f5d36;color:#fff}
+textarea{width:100%;box-sizing:border-box;height:110px;font-family:monospace;font-size:.85rem}
+#msg{background:#fff;border-radius:8px;padding:10px;min-height:48px;margin:8px 0;white-space:pre-wrap}
+#moves{font-size:.9rem;line-height:1.6}
+details{margin-top:12px}
+</style></head><body>
+<h1>♞ Opening Trainer</h1>
+<main>
+<div id="board"></div>
+<aside>
+  <select id="opening" aria-label="Opening"></select>
+  <div>
+    <button data-mode="learn">Learn</button>
+    <button data-mode="drill">Drill</button>
+    <button data-mode="play">Play computer</button>
+  </div>
+  <div id="msg" aria-live="polite"></div>
+  <div id="controls">
+    <button id="restart">Restart</button>
+    <button id="back">◀ Back</button>
+    <button id="next">Next ▶</button>
+    <button id="hint">Hint</button>
+    <button id="flip">Flip board</button>
+  </div>
+  <div id="branches"></div>
+  <div>
+    <label>Computer <select id="level">
+      <option value="0,1">Beginner</option><option value="3,3">Casual</option>
+      <option value="8,6" selected>Intermediate</option><option value="14,10">Strong</option>
+      <option value="20,15">Very strong</option></select></label>
+    <label>Promote to <select id="promo"><option value="q">Queen</option><option value="r">Rook</option><option value="b">Bishop</option><option value="n">Knight</option></select></label>
+  </div>
+  <p id="moves"></p>
+  <details><summary><b>Add or manage openings</b></summary>
+    <input id="name" placeholder="Opening name">
+    <label>I play <select id="color"><option value="w">White</option><option value="b">Black</option></select></label>
+    <textarea id="pgn" placeholder="Paste PGN here, e.g. 1. e4 e5 2. Nf3 (2. f4) Nc6"></textarea>
+    <input type="file" id="file" accept=".pgn,.txt">
+    <div><button id="add">Save opening</button><button id="del">Delete selected</button></div>
+    <div><button id="export">Download backup</button><label>Restore backup <input type="file" id="import" accept=".json"></label></div>
+  </details>
+</aside>
+</main>
+<script src="chess.js"></script>
+<script src="pgn.js"></script>
+<script src="app.js"></script>
+</body></html>
