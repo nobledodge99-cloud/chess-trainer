@@ -6,6 +6,7 @@ const seen = new Map(); // how often each reply was played, so side lines get a 
 let openings, progress = {};
 let view = 'home', mode = 'learn', opening = null, tree = null, chess = new Chess();
 let trail = [null]; // book position after each ply; null once the game has left the book
+let lineNo = 0; // which prepared line is being studied
 let sel = null, hint = null, last = null, mark = null, wrong = null, misses = 0, clean = true;
 let flipped = false, timer = null, engine = null, busy = false, stale = 0, note = '';
 
@@ -32,6 +33,14 @@ function load() {
   progress = read(KEY + '.progress') || {};
 }
 const save = () => write(KEY, openings);
+
+// Openings you practiced most recently come first on the home page.
+function touch() {
+  if (!opening) return;
+  const recent = read(KEY + '.recent') || {};
+  recent[opening.name] = Date.now();
+  write(KEY + '.recent', recent);
+}
 
 /* ---------- progress: 1 = line finished, 2 = finished from memory with no mistakes ---------- */
 function lines(root) {
@@ -114,7 +123,8 @@ function card(o) {
   return a;
 }
 function drawHome() {
-  $('cards').replaceChildren(...openings.map(card));
+  const recent = read(KEY + '.recent') || {};
+  $('cards').replaceChildren(...[...openings].sort((a, b) => (recent[b.name] || 0) - (recent[a.name] || 0)).map(card));
   $('delname').replaceChildren(...openings.map(o => new Option(o.name, o.name)));
 }
 
@@ -141,6 +151,11 @@ function follow(san, child) {
   last = done; sel = hint = null; misses = 0;
   return true;
 }
+// Start on the first line not yet mastered.
+function firstOpenLine() {
+  const got = progress[opening.name] || {};
+  return Math.max(0, lines(parsePGN(opening.pgn)).findIndex(l => got[l] !== 2));
+}
 function leastSeen(children) {
   // Weighted by how many lines sit under each reply, so every line comes up equally often.
   const count = c => (seen.get(c.fen) || 0) / lines(c).length;
@@ -159,6 +174,11 @@ function update() {
     const ply = i + offset;
     return (ply % 2 === 0 ? (+fen[5] + ply / 2) + '. ' : '') + s;
   }).join(' ');
+  $('nextline').hidden = $('relearn').hidden = inPlay();
+  $('relearn').textContent = mode === 'drill' ? 'Retry line' : 'Relearn line';
+  $('restart').hidden = !inPlay();
+  $('nextline').classList.toggle('on', !inPlay() && !node().children.length);
+  $('lineinfo').textContent = inPlay() ? '' : 'Line ' + (lineNo + 1) + ' of ' + lines(tree).length;
   $('next').hidden = inPlay() || mode !== 'learn';
   $('hint').hidden = inPlay();
   const n = node();
@@ -167,12 +187,13 @@ function update() {
       record();
       const stats = learned(opening, tree);
       return say((n.comment ? n.comment + '\n' : '') + 'Line complete! ' + stats.percent + '% learned (' + stats.done + ' of ' + stats.total +
-        ' lines mastered).\nPress Restart for the next line' + (mode === 'learn' ? ', or switch to Drill to master it.' : '.'));
+        ' lines mastered).\nPress Next line to keep going' + (mode === 'learn' ? ', or switch to Drill to master it.' : '.'));
     }
     if (!myTurn()) {
       say(mark ? '✓ Correct.' : '');
       timer = setTimeout(() => {
-        const reply = leastSeen(n.children);
+        const wanted = lines(tree)[lineNo].split(' ')[chess.history().length];
+        const reply = n.children.find(c => c.san === wanted) || n.children[0];
         follow(reply.san, reply);
         if (mark && mark.square === reply.to) mark = null;
         update();
@@ -239,10 +260,12 @@ function click(square) {
   if (inPlay()) {
     if (view === 'dojo' && n && n.children.length) note = child ? '' : 'You left the prepared lines, so the computer is on its own now.';
     else if (n) note = '';
+    if (view === 'dojo') touch();
     follow(pick.san);
     return update();
   }
   if (child) {
+    touch();
     follow(child.san, child);
     mark = { square: child.to, ok: true };
     return update();
@@ -299,6 +322,7 @@ function route() {
     $('title').textContent = opening.name;
     $('side').value = opening.color;
     setMode('learn');
+    lineNo = firstOpenLine();
   }
   $('siderow').hidden = !dojo;
   $('levelrow').hidden = !dojo;
@@ -325,6 +349,8 @@ $('side').onchange = () => {
   update();
 };
 $('restart').onclick = start;
+$('relearn').onclick = start;
+$('nextline').onclick = () => { lineNo = (lineNo + 1) % lines(tree).length; start(); };
 $('back').onclick = back;
 $('next').onclick = () => {
   const n = node();
