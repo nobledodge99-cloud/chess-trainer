@@ -13,6 +13,8 @@ const KEY = 'openingTrainer.v1';
 const GLYPH = { p: '♟', n: '♞', b: '♝', r: '♜', q: '♛', k: '♚' };
 let openings, tree, mode = 'learn', chess = new Chess(), node, path = [], sel = null, flipped = false;
 let misses = 0, hint = null, last = null, timer = null, engine = null, busy = false, stale = 0;
+let mark = null, wrong = null;
+const seen = new Map(); // how often each reply was played, so side lines get a turn
 
 function load() {
   try { openings = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
@@ -32,6 +34,7 @@ function fillList(i = 0) {
 }
 function stopThinking() {
   clearTimeout(timer);
+  if (wrong) { chess.undo(); last = wrong.last; wrong = mark = null; }
   if (busy && engine) { stale++; engine.postMessage('stop'); }
   busy = false;
 }
@@ -39,7 +42,7 @@ function reset() {
   stopThinking();
   tree = parsePGN(current().pgn);
   node = tree; path = []; chess = new Chess(tree.fen);
-  sel = hint = last = null; misses = 0;
+  sel = hint = last = mark = null; misses = 0;
   flipped = current().color === 'b';
   update();
 }
@@ -65,25 +68,26 @@ function update() {
     const ply = i + blackFirst;
     return (ply % 2 === 0 ? (start + ply / 2) + '. ' : '') + s;
   }).join(' ');
-  $('branches').replaceChildren();
   $('next').hidden = mode !== 'learn';
-  $('hint').hidden = mode !== 'drill';
-  if (mode === 'learn') {
-    for (const c of node.children) {
-      const b = document.createElement('button');
-      b.textContent = c.san;
-      b.onclick = () => { follow(c); update(); };
-      $('branches').append(b);
+  $('hint').hidden = mode === 'play';
+  if (mode !== 'play') {
+    if (!node.children.length) {
+      return say((node.comment ? node.comment + '\n' : '') + 'Line complete. Restart to go again (side lines take turns), or choose Play computer to continue from here.');
     }
-    say((node.comment || (node === tree ? 'Step through with Next, or pick a move below.' : last.san)) +
-        (node.children.length ? '' : '\nEnd of this line.'));
-  } else if (mode === 'drill') {
-    if (!node.children.length) return say('Line complete. Restart to drill again, or choose Play computer to continue from here.');
     if (!myTurn()) {
+      say(mark ? '✓ Correct.' : '');
       timer = setTimeout(() => {
-        follow(node.children[Math.floor(Math.random() * node.children.length)]); update();
-      }, 450);
-    } else say((node.comment ? node.comment + '\n' : '') + 'Your move.');
+        const count = c => seen.get(c.fen) || 0;
+        const reply = node.children.reduce((best, c) => count(c) < count(best) ? c : best);
+        seen.set(reply.fen, count(reply) + 1);
+        follow(reply);
+        if (mark && mark.square === reply.to) mark = null;
+        update();
+      }, 900);
+    } else {
+      const ask = mode === 'learn' ? 'Your move: play ' + node.children.map(c => c.san).join(' or ') + '.' : 'Your move.';
+      say((node.comment ? node.comment + '\n' : '') + ask);
+    }
   } else {
     if (chess.game_over()) return say(chess.in_checkmate() ? 'Checkmate.' : 'Draw.');
     if (myTurn()) say('Your move.'); else think();
@@ -112,20 +116,32 @@ function think() {
   engine.postMessage('go depth ' + depth);
 }
 function click(square) {
-  if (mode !== 'learn' && !myTurn()) return;
+  if (wrong || !myTurn()) return;
   const piece = chess.get(square);
-  if (piece && piece.color === chess.turn()) { sel = square; return draw(); }
+  if (piece && piece.color === chess.turn()) { sel = square; mark = null; return draw(); }
   if (!sel) return;
   const legal = chess.moves({ square: sel, verbose: true }).filter(m => m.to === square);
   if (!legal.length) { sel = null; return draw(); }
   const pick = legal.find(m => !m.promotion || m.promotion === $('promo').value);
   if (mode === 'play') { apply(pick.san); return update(); }
   const child = node.children.find(c => c.san === pick.san);
-  if (child) { follow(child); return update(); }
-  sel = null; misses++;
-  if (mode === 'drill' && misses >= 2) hint = node.children[0];
+  if (child) {
+    follow(child);
+    mark = { square: child.to, ok: true };
+    return update();
+  }
+  // Show the wrong move with a red X, then take it back.
+  misses++;
+  wrong = { last };
+  apply(pick.san);
+  mark = { square: pick.to, ok: false };
   draw();
-  say(pick.san + ' is not in your lines.' + (hint ? ' The move is ' + node.children.map(c => c.san).join(' or ') + '.' : ' Try again.'));
+  if (misses >= 2) hint = node.children[0];
+  say('✗ ' + pick.san + ' is not the move.' + (misses >= 2 ? ' Play ' + node.children.map(c => c.san).join(' or ') + '.' : ' Try again.'));
+  timer = setTimeout(() => {
+    chess.undo(); last = wrong.last; wrong = mark = null;
+    draw();
+  }, 900);
 }
 function draw() {
   const files = 'abcdefgh'.split(''), ranks = [8, 7, 6, 5, 4, 3, 2, 1];
@@ -137,8 +153,9 @@ function draw() {
     el.className = 'sq ' + (chess.square_color(s) === 'light' ? 'l' : 'd');
     if (last && (s === last.from || s === last.to)) el.classList.add('last');
     if (s === sel) el.classList.add('sel');
-    if (targets.includes(s)) el.classList.add('to');
+    if (targets.includes(s)) el.classList.add(p ? 'take' : 'to');
     if (hint && (s === hint.from || s === hint.to)) el.classList.add('hint');
+    if (mark && s === mark.square) el.classList.add(mark.ok ? 'ok' : 'bad');
     if (p) { el.textContent = GLYPH[p.type] + '\uFE0E'; el.classList.add(p.color); }
     el.dataset.square = s;
     el.setAttribute('aria-label', s + (p ? ' ' + p.color + p.type : ''));
@@ -153,8 +170,8 @@ function back() {
   do {
     if (!chess.undo()) break;
     if (path.length > chess.history().length) node = path.pop();
-  } while (mode !== 'learn' && !myTurn());
-  sel = hint = last = null; misses = 0;
+  } while (!myTurn());
+  sel = hint = last = mark = null; misses = 0;
   update();
 }
 
@@ -163,13 +180,13 @@ document.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => {
   const m = b.dataset.mode;
   setMode(m);
   // Play continues from the position on the board; learn and drill restart the line.
-  if (m === 'play') { sel = hint = null; update(); } else reset();
+  if (m === 'play') { sel = hint = mark = null; update(); } else reset();
 });
 $('opening').onchange = reset;
 $('restart').onclick = reset;
 $('back').onclick = back;
-$('next').onclick = () => { if (node.children[0]) { follow(node.children[0]); update(); } };
-$('hint').onclick = () => { if (myTurn() && node.children[0]) { hint = node.children[0]; draw(); } };
+$('next').onclick = () => { if (!wrong && myTurn() && node.children[0]) { follow(node.children[0]); mark = null; update(); } };
+$('hint').onclick = () => { if (!wrong && myTurn() && node.children[0]) { hint = node.children[0]; draw(); } };
 $('flip').onclick = () => { flipped = !flipped; draw(); };
 $('file').onchange = async e => {
   const f = e.target.files[0];

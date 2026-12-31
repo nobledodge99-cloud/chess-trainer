@@ -8,7 +8,10 @@ h1{font-size:1.3rem;max-width:980px;margin:0 auto 10px}
 #board{width:min(94vw,520px);aspect-ratio:1;display:grid;grid-template:repeat(8,1fr)/repeat(8,1fr);user-select:none}
 .sq{display:flex;align-items:center;justify-content:center;font-size:min(9.5vw,52px);line-height:1;cursor:pointer;border:0;border-radius:0;margin:0;padding:0;font-family:"Segoe UI Symbol","DejaVu Sans",serif}
 .l{background:#ebecd0}.d{background:#739552}.last{box-shadow:inset 0 0 0 99px #f6f66988}
-.sel{box-shadow:inset 0 0 0 4px #1d4ed8}.to{background-image:radial-gradient(#0004 20%,transparent 22%)}
+.sel{box-shadow:inset 0 0 0 4px #1d4ed8}.to{background-image:radial-gradient(#1d4ed899 24%,transparent 26%)}
+.take{box-shadow:inset 0 0 0 5px #1d4ed899}
+.sq{position:relative}.ok::after,.bad::after{position:absolute;top:2px;right:2px;width:40%;aspect-ratio:1;border-radius:50%;display:flex;align-items:center;justify-content:center;font:bold min(3.2vw,18px)/1 system-ui;color:#fff;text-shadow:none}
+.ok::after{content:"✓";background:#16a34a}.bad::after{content:"✗";background:#dc2626}
 .hint{box-shadow:inset 0 0 0 5px #d97706}
 .w{color:#fff;text-shadow:0 0 2px #000,0 0 2px #000,0 0 2px #000}.b{color:#111}
 aside{flex:1;min-width:280px}
@@ -33,11 +36,10 @@ details{margin-top:12px}
   <div id="controls">
     <button id="restart">Restart</button>
     <button id="back">◀ Back</button>
-    <button id="next">Next ▶</button>
+    <button id="next">Show move</button>
     <button id="hint">Hint</button>
     <button id="flip">Flip board</button>
   </div>
-  <div id="branches"></div>
   <div>
     <label>Computer <select id="level">
       <option value="0,1">Beginner</option><option value="3,3">Casual</option>
