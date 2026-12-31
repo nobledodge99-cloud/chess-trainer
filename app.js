@@ -26,7 +26,8 @@ function save() {
 }
 const say = t => $('msg').textContent = t;
 const current = () => openings[$('opening').value];
-const myTurn = () => chess.turn() === current().color;
+const mySide = () => mode === 'play' ? $('side').value : current().color;
+const myTurn = () => chess.turn() === mySide();
 
 function fillList(i = 0) {
   $('opening').replaceChildren(...openings.map((o, n) => new Option(o.name, n)));
@@ -43,7 +44,7 @@ function reset() {
   tree = parsePGN(current().pgn);
   node = tree; path = []; chess = new Chess(tree.fen);
   sel = hint = last = mark = null; misses = 0;
-  flipped = current().color === 'b';
+  flipped = mySide() === 'b';
   update();
 }
 function setMode(m) {
@@ -157,6 +158,13 @@ function draw() {
     if (hint && (s === hint.from || s === hint.to)) el.classList.add('hint');
     if (mark && s === mark.square) el.classList.add(mark.ok ? 'ok' : 'bad');
     if (p) { el.textContent = GLYPH[p.type] + '\uFE0E'; el.classList.add(p.color); }
+    // Coordinates: numbers down the left edge, letters along the bottom edge.
+    for (const [show, type, text] of [[f === files[0], 'rank', r], [r === ranks[7], 'file', f]]) {
+      if (!show) continue;
+      const tag = document.createElement('span');
+      tag.className = type; tag.textContent = text; tag.setAttribute('aria-hidden', 'true');
+      el.append(tag);
+    }
     el.dataset.square = s;
     el.setAttribute('aria-label', s + (p ? ' ' + p.color + p.type : ''));
     el.onclick = () => click(s);
@@ -180,9 +188,16 @@ document.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => {
   const m = b.dataset.mode;
   setMode(m);
   // Play continues from the position on the board; learn and drill restart the line.
-  if (m === 'play') { sel = hint = mark = null; update(); } else reset();
+  if (m === 'play') { sel = hint = mark = null; flipped = mySide() === 'b'; update(); } else reset();
 });
-$('opening').onchange = reset;
+$('opening').onchange = () => { $('side').value = current().color; reset(); };
+$('side').onchange = () => {
+  if (mode !== 'play') setMode('play');
+  stopThinking();
+  sel = hint = mark = null;
+  flipped = mySide() === 'b';
+  update();
+};
 $('restart').onclick = reset;
 $('back').onclick = back;
 $('next').onclick = () => { if (!wrong && myTurn() && node.children[0]) { follow(node.children[0]); mark = null; update(); } };
@@ -201,10 +216,11 @@ $('add').onclick = () => {
   openings.push({ name, color: $('color').value, pgn });
   fillList(openings.length - 1); reset(); save();
   $('name').value = $('pgn').value = $('file').value = '';
+  $('side').value = current().color;
 };
 $('del').onclick = () => {
   if (openings.length < 2 || !confirm('Delete "' + current().name + '"?')) return;
-  openings.splice($('opening').value, 1); save(); fillList(); reset();
+  openings.splice($('opening').value, 1); save(); fillList(); $('side').value = current().color; reset();
 };
 $('export').onclick = () => {
   const a = document.createElement('a');
@@ -216,9 +232,9 @@ $('import').onchange = async e => {
     const data = JSON.parse(await e.target.files[0].text());
     data.forEach(o => { if (!o.name || !['w', 'b'].includes(o.color)) throw 0; parsePGN(o.pgn); });
     if (!data.length) throw 0;
-    openings = data; save(); fillList(); reset();
+    openings = data; save(); fillList(); $('side').value = current().color; reset();
   } catch (err) { say('That is not a valid backup file.'); }
   e.target.value = '';
 };
 
-load(); fillList(); setMode('learn'); reset();
+load(); fillList(); $('side').value = current().color; setMode('learn'); reset();
