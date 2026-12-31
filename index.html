@@ -1,31 +1,44 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Opening Trainer</title>
+<script>
+// Set the theme before the page paints: the saved choice, else the device setting.
+(function () {
+  var t = null;
+  try { t = localStorage.getItem('openingTrainer.v1.theme'); } catch (e) {}
+  if (t !== 'light' && t !== 'dark') t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  document.documentElement.dataset.theme = t;
+})();
+</script>
 <style>
-body{font-family:system-ui,sans-serif;background:#f4f1e8;color:#22301f;margin:0;padding:14px}
+:root{color-scheme:light;--bg:#f4f1e8;--text:#22301f;--panel:#fff;--line:#d8d5c6;--field:#fff;--edge:#9aa58f;--muted:#556150;--accent:#3f5d36;--track:#e4e1d4}
+:root[data-theme=dark]{color-scheme:dark;--bg:#141812;--text:#e8eadf;--panel:#20261d;--line:#3a4233;--field:#2a3126;--edge:#56614d;--muted:#a9b39f;--accent:#a6cf8f;--track:#353d30}
+a{color:var(--accent)}
+.top{display:flex;justify-content:space-between;align-items:center;gap:10px}
+body{font-family:system-ui,sans-serif;background:var(--bg);color:var(--text);margin:0;padding:14px}
 [hidden]{display:none!important}
 .wrap{max-width:1120px;margin:auto}
 h1{font-size:1.5rem;margin:4px 0 14px}h2{font-size:1.05rem;margin:0}
-button,select,input,textarea{font:inherit;padding:7px 10px;margin:3px 3px 3px 0;border:1px solid #9aa58f;border-radius:6px;background:#fff;color:inherit}
+button,select,input,textarea{font:inherit;padding:7px 10px;margin:3px 3px 3px 0;border:1px solid var(--edge);border-radius:6px;background:var(--field);color:inherit}
 button{cursor:pointer}button.on{background:#3f5d36;color:#fff}
 .dojo{display:block;background:#2f3f2a;color:#fff;border-radius:14px;padding:18px 20px;margin-bottom:16px;text-decoration:none}
 .dojo p{margin:6px 0 0;opacity:.85}
 #cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:16px}
-.card{display:flex;flex-direction:column;gap:9px;background:#fff;border:1px solid #d8d5c6;border-radius:14px;padding:14px;color:inherit;text-decoration:none}
-.card:hover,.card:focus-visible{border-color:#3f5d36;box-shadow:0 4px 14px #0002}
+.card{display:flex;flex-direction:column;gap:9px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px;color:inherit;text-decoration:none}
+.card:hover,.card:focus-visible{border-color:var(--accent);box-shadow:0 4px 14px #0002}
 .card p{margin:0;font-size:.9rem;min-height:2.6em;flex:1}
 .mini,#board{aspect-ratio:1;display:grid;grid-template:repeat(8,1fr)/repeat(8,1fr);user-select:none}
 .mini{width:100%;container-type:inline-size;border-radius:6px;overflow:hidden}
 .mini .sq{font-size:9.5cqw}
-.bar{height:8px;background:#e4e1d4;border-radius:99px;overflow:hidden}.bar i{display:block;height:100%;background:#16a34a}
-small{color:#556150}.go{font-weight:700;color:#3f5d36}
+.bar{height:8px;background:var(--track);border-radius:99px;overflow:hidden}.bar i{display:block;height:100%;background:#16a34a}
+small{color:var(--muted)}.go{font-weight:700;color:var(--accent)}
 .sq{display:flex;align-items:center;justify-content:center;line-height:1;border:0;border-radius:0;margin:0;padding:0;font-family:"Segoe UI Symbol","DejaVu Sans",serif;position:relative}
 #play{max-width:1200px;margin:auto}
 .split{display:grid;grid-template-columns:auto minmax(280px,420px);gap:20px;justify-content:center;align-items:start}
 #board{--size:min(calc(100vw - 370px),calc(100vh - 80px),760px);width:var(--size)}
 #board .sq{font-size:calc(var(--size) / 10);cursor:pointer}
 @media (max-width:760px){.split{grid-template-columns:1fr}#board{--size:calc(100vw - 28px)}}
-aside{background:#fff;border:1px solid #d8d5c6;border-radius:14px;padding:16px}
+aside{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px}
 .l{background:#ebecd0}.d{background:#739552}.last{box-shadow:inset 0 0 0 99px #f6f66988}
 .sel{box-shadow:inset 0 0 0 4px #1d4ed8}.to{background-image:radial-gradient(#1d4ed899 24%,transparent 26%)}
 .take{box-shadow:inset 0 0 0 5px #1d4ed899}.hint{box-shadow:inset 0 0 0 5px #d97706}
@@ -38,7 +51,7 @@ aside{background:#fff;border:1px solid #d8d5c6;border-radius:14px;padding:16px}
 h2 #badge{background:#3f5d36;color:#fff;border-radius:6px;padding:2px 9px;margin-right:4px}
 #badge:empty{display:none}
 aside h2{margin:12px 0 8px}
-#msg{background:#f4f1e8;border-radius:8px;padding:12px;min-height:96px;margin:10px 0;white-space:pre-wrap;font-size:1.05rem}
+#msg{background:var(--bg);border-radius:8px;padding:12px;min-height:96px;margin:10px 0;white-space:pre-wrap;font-size:1.05rem}
 #moves{font-size:.9rem;line-height:1.6}
 label{display:block}
 textarea{width:100%;box-sizing:border-box;height:110px;font-family:monospace;font-size:.85rem}
@@ -46,7 +59,7 @@ details{margin-top:18px}
 </style></head><body>
 
 <div id="home" class="wrap" hidden>
-  <h1>♞ Opening Trainer</h1>
+  <div class="top"><h1>♞ Opening Trainer</h1><button id="theme"></button></div>
   <a class="dojo" href="#/dojo"><h2>🥋 The Dojo →</h2><p>Play the computer. Just play, or pick an opening and it will play into your lines.</p></a>
   <div id="cards"></div>
   <details><summary><b>Add or manage openings</b></summary>
@@ -92,5 +105,5 @@ details{margin-top:18px}
 <script src="chess.js"></script>
 <script src="pgn.js"></script>
 <script src="starters.js?v=7"></script>
-<script src="app.js?v=7"></script>
+<script src="app.js?v=8"></script>
 </body></html>

@@ -411,6 +411,16 @@ try {
 } catch (e) {}
 $('level').onchange = () => { try { localStorage.setItem(KEY + '.level', $('level').value); } catch (e) {} };
 
+/* ---------- light and dark mode ---------- */
+const root = document.documentElement;
+const labelTheme = () => $('theme').textContent = root.dataset.theme === 'dark' ? '☀️ Light mode' : '🌙 Dark mode';
+$('theme').onclick = () => {
+  root.dataset.theme = root.dataset.theme === 'dark' ? 'light' : 'dark';
+  try { localStorage.setItem(KEY + '.theme', root.dataset.theme); } catch (e) {}
+  labelTheme();
+};
+labelTheme();
+
 load();
 window.onhashchange = route;
 route();
