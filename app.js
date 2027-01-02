@@ -30,6 +30,14 @@ function load() {
     if (!built || (o.pgn !== built.pgn && o.pgn !== OLD_PGN[o.name])) return o;
     return { ...built };
   });
+  // Built-ins added after launch are appended once to an already-saved list.
+  for (const name of ['Danish Gambit (White)']) {
+    if (read(KEY) && !read(KEY + '.added.' + name) && !openings.some(o => o.name === name)) {
+      openings.push({ ...STARTERS.find(o => o.name === name) });
+      save();
+    }
+    write(KEY + '.added.' + name, true);
+  }
   progress = read(KEY + '.progress') || {};
 }
 const save = () => write(KEY, openings);
